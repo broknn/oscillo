@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, ipcMain, dialog, session, desktopCapturer, shell } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, dialog, session, desktopCapturer, screen, shell } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -17,7 +17,7 @@ function ffmpegPath() {
 }
 const FFMPEG = ffmpegPath();
 
-let mainWindow = null, listenWindow = null, listenPinned = true, demoFile = null;
+let mainWindow = null, listenWindow = null, settingsWindow = null, listenPinned = true, demoFile = null;
 const renderer = (file) => path.join(__dirname, '..', 'renderer', file);
 
 function createMain() {
@@ -55,6 +55,32 @@ function openListen() {
   });
   listenWindow.loadFile(renderer('listen.html'), { query: smoke ? { smoke: '1' } : {} });
   listenWindow.on('closed', () => { listenWindow = null; });
+}
+
+// Opens beside Listen, on whichever side has room, and goes when Listen goes.
+function openListenSettings() {
+  if (settingsWindow) { settingsWindow.focus(); return; }
+  if (!listenWindow) return;
+  const WIDTH = 330, GAP = 8;
+  const at = listenWindow.getBounds(), area = screen.getDisplayMatching(at).workArea;
+  const right = at.x + at.width + GAP + WIDTH <= area.x + area.width;
+  const height = Math.min(680, area.height);
+  settingsWindow = new BrowserWindow({
+    parent: listenWindow,
+    width: WIDTH, height, minWidth: 280, minHeight: 240,
+    x: right ? at.x + at.width + GAP : Math.max(area.x, at.x - GAP - WIDTH),
+    y: Math.max(area.y, Math.min(at.y, area.y + area.height - height)),
+    backgroundColor: '#0b0c0e',
+    title: 'Listen settings',
+    icon: renderer('icon.png'),
+    autoHideMenuBar: true,
+    show: !smoke || process.argv.includes('--show'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, backgroundThrottling: false },
+  });
+  settingsWindow.setMenu(null);
+  settingsWindow.setAlwaysOnTop(listenPinned, 'screen-saver');
+  settingsWindow.loadFile(renderer('listen-settings.html'));
+  settingsWindow.on('closed', () => { settingsWindow = null; });
 }
 
 // --- decoding -----------------------------------------------------------------
@@ -162,8 +188,9 @@ function prepareVideo(file, sender) {
   });
 }
 
-ipcMain.handle('video:pick', async () => {
-  const r = await dialog.showOpenDialog(mainWindow, {
+ipcMain.handle('video:pick', async (e) => {
+  // On the window that asked, or an always-on-top Listen could sit over the dialog.
+  const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender) ?? mainWindow, {
     title: 'Choose a video',
     properties: ['openFile'],
     filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'm4v', 'mkv', 'webm', 'avi'] }],
@@ -287,6 +314,13 @@ ipcMain.handle('listen:close', () => listenWindow?.close());
 ipcMain.handle('listen:pin', (_e, on) => {
   listenPinned = !!on;
   listenWindow?.setAlwaysOnTop(listenPinned, 'screen-saver');
+  settingsWindow?.setAlwaysOnTop(listenPinned, 'screen-saver');
+});
+ipcMain.handle('listen:settings', () => openListenSettings());
+// Listen and its settings window talk through here, each reaching the other.
+ipcMain.on('listen:tell', (e, message) => {
+  const to = e.sender === listenWindow?.webContents ? settingsWindow : listenWindow;
+  to?.webContents.send('listen:told', message);
 });
 
 // --- smoke test support --------------------------------------------------------
@@ -297,6 +331,9 @@ ipcMain.handle('smoke:listenPin', async () => {
   await new Promise((r) => setTimeout(r, 200));
   return listenWindow.isAlwaysOnTop();
 });
+if (smoke) {
+  ipcMain.handle('smoke:run', (_e, which, code) => (which === 'listen' ? listenWindow : settingsWindow).webContents.executeJavaScript(code, true));
+}
 ipcMain.handle('smoke:fonts', (e) => e.sender.executeJavaScript('document.getElementById("moreFonts").click()', true));
 ipcMain.handle('smoke:video', () => {
   const out = path.join(smokeOut, 'test-footage.mp4');
@@ -304,7 +341,7 @@ ipcMain.handle('smoke:video', () => {
   return out;
 });
 ipcMain.handle('smoke:capture', async (_e, name, which) => {
-  const w = which === 'listen' ? listenWindow : mainWindow;
+  const w = which === 'listen' ? listenWindow : which === 'settings' ? settingsWindow : mainWindow;
   const img = await w.webContents.capturePage();
   const f = path.join(smokeOut, name);
   fs.writeFileSync(f, img.toPNG());

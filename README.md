@@ -94,7 +94,11 @@ npm start
   3000×3000 covers.
 - **Listen:** a small always-on-top window that reacts to whatever the computer is playing. Hover
   over it and press Pin to turn always on top off or on; it remembers your choice. Games in true
-  fullscreen draw over everything, so use borderless windowed mode with them.
+  fullscreen draw over everything, so use borderless windowed mode with them. Press Settings on
+  the same bar to pop out a window with every setting for the current look.
+- **Video in Listen:** pick the Video look in Listen, open Settings and choose a video. Beat Chop,
+  crop, Kick zoom, Snare RGB split and Palette recolour all work and change as you adjust them.
+  Bars follow the kicks it hears, but it can't tell which beat is the first of the bar.
 
 ## Commands
 
@@ -112,7 +116,7 @@ npm start
   recordings. Expect less accuracy on dense or live music.
 - Telling a key from its relative major or minor is a heuristic based on the track's opening.
 - Kick, snare and hat are detected, not separated into stems.
-- In Listen, BPM and key are rough, and Sheet and MIDI looks aren't available.
+- In Listen, BPM and key are rough, and Sheet, MIDI, Panels and Image Cuts looks aren't available.
 - Some looks can't become vector art, so their PDFs hold a picture instead.
 - 4K export runs at about 10 fps on the machine it was built on.
 - Only tested on Windows 11.

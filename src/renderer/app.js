@@ -6,6 +6,7 @@ import { PALETTES, FONT_CHOICES, copyColours, paletteOf } from '../core/style.js
 import { parseMidi } from '../core/midi.js';
 import { VideoSource } from './video.js';
 import { FreeEditor } from './freeEditor.js';
+import { slider, toggle, lookControls } from './controls.js';
 import { inPage, dropIn, replaceItem, replaceCell } from '../core/freeform.js';
 import { History } from '../core/history.js';
 import { capturePreset, applyPreset, putPreset } from '../core/presets.js';
@@ -804,16 +805,6 @@ function pickLook(id) {
   renderLooks();
 }
 
-function slider(host, label, min, max, step, value, onInput) {
-  const row = document.createElement('label'); row.className = 'slider';
-  const s = document.createElement('span'); s.textContent = label;
-  const r = document.createElement('input'); r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = value;
-  const o = document.createElement('output'); o.textContent = value;
-  r.oninput = () => { o.textContent = r.value; onInput(parseFloat(r.value)); };
-  row.append(s, r, o);
-  host.append(row);
-}
-
 async function setVideo(path) {
   const sc = state.scene, name = path.split(/[\\/]/).pop();
   $('videoName').textContent = `Preparing ${name}`;
@@ -984,54 +975,6 @@ async function loadInstalledFonts() {
   }
 }
 
-function chooser(host, label, options, value, onChange) {
-  const row = document.createElement('label'); row.className = 'slider picker';
-  const s = document.createElement('span'); s.textContent = label;
-  const list = document.createElement('select');
-  options.forEach((text, k) => list.append(new Option(text, k)));
-  list.value = value;
-  list.onchange = () => onChange(Number(list.value));
-  row.append(s, list);
-  host.append(row);
-}
-
-function pickList(host, param, value, onChange) {
-  const wrap = document.createElement('div'); wrap.className = 'picklist';
-  const head = document.createElement('div'); head.className = 'pickhead';
-  const name = document.createElement('span'); name.textContent = param.label;
-  const every = param.options.map((_, k) => k);
-  const quick = (text, list) => {
-    const b = document.createElement('button');
-    b.className = 'ghost'; b.textContent = text;
-    b.onclick = (e) => { e.preventDefault(); onChange(list); renderParams(); };
-    return b;
-  };
-  head.append(name, quick('All', every), quick('None', []));
-  const grid = document.createElement('div'); grid.className = 'pickgrid';
-  const chosen = new Set(value);
-  param.options.forEach((text, k) => {
-    const row = document.createElement('label'); row.className = 'check';
-    const box = document.createElement('input'); box.type = 'checkbox'; box.checked = chosen.has(k);
-    box.dataset.pick = k;
-    box.onchange = () => {
-      if (box.checked) chosen.add(k); else chosen.delete(k);
-      onChange(every.filter((i) => chosen.has(i)));
-    };
-    row.append(box, text);
-    grid.append(row);
-  });
-  wrap.append(head, grid);
-  host.append(wrap);
-}
-
-function toggle(host, label, value, onChange) {
-  const row = document.createElement('label'); row.className = 'check';
-  const box = document.createElement('input'); box.type = 'checkbox'; box.checked = !!value;
-  box.onchange = () => onChange(box.checked ? 1 : 0);
-  row.append(box, label);
-  host.append(row);
-}
-
 // Which look the settings panel edits: the page's, the Compose tile, or an Auto edit pick.
 function paramLook() {
   const sc = state.scene;
@@ -1076,21 +1019,7 @@ function renderParams() {
     }
     host.append(row);
   }
-  const vals = (sc.params[id] ??= {});
-  const on = (key) => vals[key] ?? look.params.find((q) => q.id === key)?.def;
-  // A setting shows when its parent does and the parent has the right value.
-  const shown = (q) => {
-    if (!q.when) return true;
-    const parent = look.params.find((o) => o.id === q.when);
-    return (q.is === undefined ? !!on(q.when) : on(q.when) === q.is) && shown(parent);
-  };
-  for (const p of look.params) {
-    if (!shown(p)) continue;
-    if (p.type === 'toggle') toggle(host, p.label, vals[p.id] ?? p.def, (v) => { vals[p.id] = v; renderParams(); });
-    else if (p.type === 'choice') chooser(host, p.label, p.options, vals[p.id] ?? p.def, (v) => { vals[p.id] = v; renderParams(); });
-    else if (p.type === 'picks') pickList(host, p, vals[p.id] ?? p.def, (v) => { vals[p.id] = v; });
-    else slider(host, p.label, p.min, p.max, p.step, vals[p.id] ?? p.def, (v) => { vals[p.id] = v; });
-  }
+  lookControls(host, look, (sc.params[id] ??= {}), renderParams);
 }
 
 function syncSvgButton() {

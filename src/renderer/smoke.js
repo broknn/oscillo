@@ -771,6 +771,54 @@ try {
   await wait(2000);
   if (await window.sp.smokeListenPin()) fail('Listen stayed on top after unpinning');
   if (!(await window.sp.smokeListenPin())) fail('Listen did not pin again');
+  {
+    // The settings window drives Listen, and Video plays in it with its effects.
+    const inListen = (code) => window.sp.smokeRun('listen', code);
+    const inSettings = (code) => window.sp.smokeRun('settings', code);
+    const until = async (code, what) => {
+      for (let k = 0; k < 100; k++) { if (await inListen(code)) return; await wait(100); }
+      fail(`Listen never got there: ${what}`);
+    };
+    await inListen('document.getElementById("settings").click()');
+    await wait(1500);
+    const setBox = (label, on) => inSettings(`(() => { const r = [...document.querySelectorAll('#params label.check')].find((x) => x.textContent === ${JSON.stringify(label)}); const b = r.querySelector('input'); if (b.checked !== ${on}) b.click(); })()`);
+    const labels = () => inSettings(`[...document.querySelectorAll('#params label')].map((x) => x.firstChild.textContent || x.textContent)`);
+    const render = async () => inListen(`(async () => { const v = window.__listenView; await v.stage.prepare(v.A, 2, v.scene); v.stage.render(v.canvas.getContext('2d'), v.canvas.width, v.canvas.height, v.A, 2, v.scene); const d = v.canvas.getContext('2d').getImageData(0, 0, v.canvas.width, v.canvas.height).data; let sum = 0; for (let i = 0; i < d.length; i += 40) sum += d[i] * 3 + d[i + 1] * 5 + d[i + 2] * 7; return { sum, spread: Math.max(...d.subarray(0, 40000)) - Math.min(...d.subarray(0, 40000)) }; })()`);
+    await inSettings(`(() => { const s = document.querySelector('#basics select'); s.value = [...s.options].find((o) => o.text === 'Video').value; s.dispatchEvent(new Event('change')); })()`);
+    await until(`window.__listenView.scene.look === 'video'`, 'Video look from settings');
+    if (!(await inSettings(`!document.getElementById('videoBox').hidden`))) fail('no video button in Listen settings');
+    await inListen('window.__listenView.draw()');
+    await inSettings(`window.sp.tellListen({ video: ${JSON.stringify(await window.sp.smokeVideo())} })`);
+    await until(`!!window.__listenView.scene.video`, 'footage loaded');
+    await wait(300);
+    if (!(await inSettings(`document.getElementById('videoNote').textContent === 'test-footage.mp4'`))) fail('Listen settings did not say which video');
+    const plain = await render();
+    if (!(plain.spread > 40)) fail(`Listen video looks blank: ${JSON.stringify(plain)}`);
+    await inListen('window.__listenView.A.push(new Float32Array(48000).fill(0.1), new Float32Array(48000).fill(0.1)); window.__listenView.draw()');
+    for (const [label, child] of [['Beat Chop', 'Time pattern'], ['Kick zoom', 'Zoom amount'], ['Snare RGB split', 'Split amount'], ['Palette recolour', 'Recolour amount']]) {
+      await setBox(label, true);
+      await wait(150);
+      if (!(await labels()).some((text) => text.includes(child))) fail(`${child} did not appear in Listen settings`);
+    }
+    const sent = await inListen('JSON.stringify(window.__listenView.scene.params.video)');
+    const p = JSON.parse(sent);
+    if (!(p.chop && p.zoom && p.rgb && p.tint)) fail(`Listen did not get the video effects: ${sent}`);
+    const tinted = await render();
+    if (tinted.sum === plain.sum) fail('recolour from settings changed nothing in Listen');
+    report.steps.listenVideo = { plain, tinted };
+    // Straight from the canvas: a hidden window's screenshot can be an old frame.
+    await inListen(`(async () => { const blob = await new Promise((done) => window.__listenView.canvas.toBlob(done)); await window.sp.write(${JSON.stringify(file('listen-video.png'))}, new Uint8Array(await blob.arrayBuffer())); })()`);
+    await window.sp.smokeCapture('listen-settings.png', 'settings');
+    await inSettings(`document.getElementById('reset').click()`);
+    await until(`!window.__listenView.scene.params.video`, 'reset');
+    await inSettings(`window.sp.tellListen({ video: 'Z:/no/such/file.mp4' })`);
+    await wait(1200);
+    if (!(await inListen('!!window.__listenView.scene.video'))) fail('a bad video dropped the good one');
+    if (!(await inSettings(`document.getElementById('videoNote').textContent.includes("Couldn't read")`))) fail('a bad video was not explained');
+    await inListen(`(() => { const s = document.getElementById('look'); s.value = 'spectrum'; s.dispatchEvent(new Event('change')); })()`);
+    await wait(200);
+    if (await inSettings(`document.querySelector('#basics select').selectedOptions[0].text !== 'Spectrum'`)) fail('settings did not follow the Listen bar');
+  }
   app.seek(10);
   app.play();
   await wait(7000);

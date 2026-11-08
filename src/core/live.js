@@ -5,6 +5,7 @@ import { KWeight, clamp } from './dsp.js';
 
 const CAP = Math.round(FR * 40);
 const PCM = SR * 8;
+const LOCK_WAIT = 0.1;   // seconds past a bar line to let its kick arrive
 const toLufs = (e) => (e > 1e-12 ? -0.691 + 10 * Math.log10(e) : -120);
 
 export class LiveAnalysis extends Analysis {
@@ -91,9 +92,26 @@ export class LiveAnalysis extends Analysis {
 
     for (let p = 0; p < 12; p++) this.chromaAvg[p] = this.chromaAvg[p] * 0.9995 + f.chroma[i * 12 + p] * f.rms[i];
     if (this.total % 94 === 0) this.estimate();
+    this.growBars(t);
 
     this.total++;
     this.n = i + 1;
+  }
+
+  // Bars built as the sound comes, so Beat Chop has something to cut to. They follow the
+  // kicks' beat, but nothing here can tell which beat is the first of the bar.
+  growBars(t) {
+    if (!this.bpm) return;
+    const d = this.downbeats, kick = this.byType.kick.at(-1);
+    if (!d.length) { if (kick) d.push(kick.t); return; }
+    const beat = 60 / this.bpm;
+    let next = d[d.length - 1] + beat * 4;
+    if (t < next + LOCK_WAIT) return;
+    if (kick && t - kick.t < 2) {
+      const off = (kick.t - next) / beat;
+      next += (off - Math.round(off)) * beat * 0.5;
+    }
+    d.push(next);
   }
 
   estimate() {

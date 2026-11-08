@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Listen settings</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    #sets { height: 100vh; overflow-y: auto; padding: 12px 14px 18px; }
+    #sets select { min-width: 0; background: #191b1f; color: var(--fg); border: 1px solid var(--line2); border-radius: 3px; padding: 3px; font: inherit; }
+    #sets .slider.picker { grid-template-columns: 96px 1fr; }
+    #videoNote { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main id="sets">
+    <div id="basics"></div>
+    <div id="videoBox" hidden>
+      <h3>Video</h3>
+      <button id="chooseVideo" class="ghost wide">Choose video</button>
+      <p class="hint" id="videoNote"></p>
+    </div>
+    <div class="paramhead" id="paramsHead">
+      <h3 id="paramsTitle">Settings</h3>
+      <button id="reset" class="ghost">Reset</button>
+    </div>
+    <div id="params"></div>
+  </main>
+  <script type="module" src="listen-settings.js"></script>
+</body>
+</html>

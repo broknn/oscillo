@@ -11,7 +11,8 @@ product's branding, and don't add licence keys or payment. User docs are in READ
 - `src/core/`: no DOM dependency except `stage.js`. ESM, so Node tests import it directly.
   - `analysis.js`: offline pass, fixed at 48 kHz. HOP 512, WIN 2048, LONG 8192, 93.75 frames/s,
     48 log bands, 4 voices. Do not change the rate: the K-weight coefficients are exact for it.
-  - `live.js`: `LiveAnalysis`, the same read API as `Analysis`, fed in chunks for Listen.
+  - `live.js`: `LiveAnalysis`, the same read API as `Analysis`, fed in chunks for Listen. `growBars`
+    builds `downbeats` from kicks as they arrive, and never trims it, because Mix needs bar numbers.
   - `chop.js`: Beat Chop, a pure map from song time to footage time and gate level. Our own
     patterns and name: don't copy Gross Clip's.
   - `stage.js`: picks and composes looks. `layout.js`: pure Compose grid, shared by the renderer
@@ -25,7 +26,7 @@ product's branding, and don't add licence keys or payment. User docs are in READ
   - `presets.js`: pure save and load. New scene settings must be added to its `KEPT` list; things
     that belong to the project (track, video, picture, title) must stay out.
 - `src/looks/`: 46 looks, registered through `index.js`.
-- `src/renderer/`: UI (`app.js`), `exporter.js`, `video.js` (footage frames on demand), `freeEditor.js` (Advanced overlay), analysis `worker.js`, Listen, `smoke.js`.
+- `src/renderer/`: UI (`app.js`), `exporter.js`, `video.js` (footage frames on demand), `freeEditor.js` (Advanced overlay), analysis `worker.js`, Listen (`listen.js`, which owns its settings, and the `listen-settings` pop-out, joined by the `listen:tell` relay), `controls.js` (setting controls for both windows), `smoke.js`.
 
 ## Rules that keep it working
 
