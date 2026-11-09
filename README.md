@@ -37,7 +37,7 @@ npm start
   look back to its defaults.
 - **Video:** choose a clip in Studio or the Video look, or drop one on the window. It's turned
   into frames on disk first, so long clips take a moment and use temporary space. If no track is
-  loaded, the video's own sound becomes the track. Crop zoom on the Video look moves in on the
+  loaded, the video's own sound becomes the track. Horizontal stretch on the Video look widens anamorphic footage to its true shape: set it to your lens's squeeze, from 1.25x to 2x. Crop zoom on the Video look moves in on the
   clip, and Crop left / right and Crop up / down choose which part stays in view. At the ends of
   those two, the clip's edge meets the frame's edge, so a zoomed crop never runs out of footage.
 - **Beat Chop:** a switch on the Video look. It locks the clip to the track's bars with 18 time

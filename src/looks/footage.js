@@ -62,11 +62,18 @@ function splitChannels(src, w, h, by) {
 
 const patternNames = TIME_PATTERNS.filter((x) => !x.mix).map((x) => x.label);
 
+// The usual anamorphic squeezes. 1.33x lenses are 4:3.
+const STRETCHES = [
+  { label: 'Off', by: 1 }, { label: '1.25x', by: 1.25 }, { label: '1.33x', by: 4 / 3 }, { label: '1.5x', by: 1.5 },
+  { label: '1.6x', by: 1.6 }, { label: '1.8x', by: 1.8 }, { label: '2x', by: 2 },
+];
+
 const video = {
   id: 'video', name: 'Video', group: 'Footage', kind: 'instant', svg: false, needsVideo: true,
   desc: 'Your own clip, with Beat Chop to cut it to the track',
   params: [
     flag('cover', 'Fill the frame'),
+    choice('stretch', 'Horizontal stretch', STRETCHES.map((x) => x.label), 0),
     num('cropZoom', 'Crop zoom', 1, 6, 0.01, 1),
     num('cropX', 'Crop left / right', -1, 1, 0.01, 0),
     num('cropY', 'Crop up / down', -1, 1, 0.01, 0),
@@ -93,8 +100,10 @@ const video = {
     if (!v) return;
     const plan = footagePlan(A, t, p, seed, v);
     const zoom = p.cropZoom * (p.zoom ? 1 + p.zoomAmt * A.val('kick', t) : 1);
-    const fit = (p.cover ? Math.max(box.w / v.w, box.h / v.h) : Math.min(box.w / v.w, box.h / v.h)) * zoom;
-    const w = v.w * fit, h = v.h * fit;
+    // Anamorphic footage is squeezed sideways, so the frame is laid out at its true width.
+    const wide = v.w * STRETCHES[p.stretch].by;
+    const fit = (p.cover ? Math.max(box.w / wide, box.h / v.h) : Math.min(box.w / wide, box.h / v.h)) * zoom;
+    const w = wide * fit, h = v.h * fit;
     // -1 and 1 put the picture's edges on the box's, so the crop can't run off the footage.
     const x = box.x + ((box.w - w) / 2) * (1 + p.cropX), y = box.y + ((box.h - h) / 2) * (1 + p.cropY);
     const fadeOut = p.target === 0 ? plan.gate : 1;

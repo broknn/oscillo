@@ -397,7 +397,7 @@ try {
     sc.mode = 'single'; sc.look = 'video'; sc.params.video = { chop: 1, time: 0 };
     app.renderLooks();
     if (document.querySelector('.picklist')) fail('Mix list showed with another pattern chosen');
-    const timeBox = document.querySelector('#lookParams select');
+    const timeBox = [...document.querySelectorAll('#lookParams label.picker')].find((x) => x.querySelector('span').textContent === 'Time pattern').querySelector('select');
     timeBox.value = '18'; timeBox.dispatchEvent(new Event('change'));
     if (!document.querySelector('.picklist')) fail('Mix list did not show');
     document.querySelector('.pickhead button:last-child').click();
@@ -773,8 +773,9 @@ try {
   if (!(await window.sp.smokeListenPin())) fail('Listen did not pin again');
   {
     // The settings window drives Listen, and Video plays in it with its effects.
-    const inListen = (code) => window.sp.smokeRun('listen', code);
-    const inSettings = (code) => window.sp.smokeRun('settings', code);
+    const run = (which, code) => window.sp.smokeRun(which, code).catch(() => { throw new Error(`Script failed in ${which}: ${code.slice(0, 120)}`); });
+    const inListen = (code) => run('listen', code);
+    const inSettings = (code) => run('settings', code);
     const until = async (code, what) => {
       for (let k = 0; k < 100; k++) { if (await inListen(code)) return; await wait(100); }
       fail(`Listen never got there: ${what}`);
@@ -794,6 +795,13 @@ try {
     if (!(await inSettings(`document.getElementById('videoNote').textContent === 'test-footage.mp4'`))) fail('Listen settings did not say which video');
     const plain = await render();
     if (!(plain.spread > 40)) fail(`Listen video looks blank: ${JSON.stringify(plain)}`);
+    {
+      // Twice as wide in a box it already fills across: the same width, half the height.
+      const rows = (stretch) => inListen(`(async () => { const v = window.__listenView, c = v.canvas, x = c.getContext('2d'); v.scene.params.video = { cover: 0, chop: 0, stretch: ${stretch} }; await v.stage.prepare(v.A, 2, v.scene); v.stage.render(x, c.width, c.height, v.A, 2, v.scene); const d = x.getImageData(c.width >> 1, 0, 1, c.height).data, bg = [d[0], d[1], d[2]]; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) > 12) n++; delete v.scene.params.video; return n; })()`);
+      const normal = await rows(0), third = await rows(2), doubled = await rows(6);
+      report.steps.stretchRows = { normal, third, doubled };
+      if (Math.abs(third / normal - 0.75) > 0.04 || Math.abs(doubled / normal - 0.5) > 0.04) fail(`Horizontal stretch has the wrong proportions: ${JSON.stringify(report.steps.stretchRows)}`);
+    }
     await inListen('window.__listenView.A.push(new Float32Array(48000).fill(0.1), new Float32Array(48000).fill(0.1)); window.__listenView.draw()');
     for (const [label, child] of [['Beat Chop', 'Time pattern'], ['Kick zoom', 'Zoom amount'], ['Snare RGB split', 'Split amount'], ['Palette recolour', 'Recolour amount']]) {
       await setBox(label, true);

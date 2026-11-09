@@ -7,6 +7,8 @@ const { pathToFileURL } = require('node:url');
 
 const smoke = process.argv.includes('--smoke');
 const smokeOut = (process.argv.find((a) => a.startsWith('--out=')) ?? '').slice(6) || path.join(os.tmpdir(), 'oscillo-smoke');
+// Tests get a profile of their own, so they neither read nor change what the app remembers.
+if (smoke) app.setPath('userData', path.join(smokeOut, 'profile'));
 
 function ffmpegPath() {
   try {
