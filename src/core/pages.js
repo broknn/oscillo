@@ -31,4 +31,5 @@ export const PAGES = [
     part('burst', 0.05, 0.69, 0.44, 0.2, ruled), part('scope', 0.51, 0.69, 0.44, 0.09),
     part('levels', 0.51, 0.8, 0.44, 0.09), part('tape', 0.05, 0.92, 0.9, 0.05),
   ], { synth: { tone: 0.82 } }),
+  page('Ink score', 'litmus', [part('score', 0, 0.04, 1, 0.92)], { score: { span: 3, height: 0.66, size: 1.2 } }),
 ];

@@ -246,7 +246,7 @@ export class Stage {
     const sz = min * 0.0185, show = { ...FOOTER, ...scene.footer };
     g.font = `400 ${sz}px ${fontStack(show.font || scene.mono, MONO)}`;
     const y = H - m + sz * 0.2;
-    const lookName = scene.mode === 'single' ? LOOKS[scene.look]?.name : { auto: 'Auto edit', free: 'Advanced' }[scene.mode] ?? 'Compose';
+    const lookName = scene.mode === 'single' ? LOOKS[scene.look]?.name : { auto: 'Auto edit', free: '' }[scene.mode] ?? 'Compose';
     const stats = [];
     if (show.bpm && A.bpm) stats.push(`${A.bpm} BPM`);
     if (show.key && A.key?.name) stats.push(A.key.name);

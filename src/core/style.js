@@ -23,6 +23,7 @@ const defs = {
   bone:     { label: 'Bone',     bg: '#e7e2d6', fg: '#1b1a18', dim: '#9d978a', accent: '#1b1a18', colors: ['#1b1a18', '#4a4741', '#7c776c', '#a8a294', '#1b1a18'] },
   plasma:   { label: 'Plasma',   bg: '#07060f', fg: '#f2eefc', dim: '#676280', accent: '#ff3df0', colors: ['#3b1fd1', '#8a2be2', '#ff3df0', '#ff8a3d', '#ffe66b'] },
   graphite: { label: 'Graphite', bg: '#121212', fg: '#e6e6e6', dim: '#6a6a6a', accent: '#e6e6e6', colors: ['#3d3d3d', '#6a6a6a', '#9a9a9a', '#c8c8c8', '#ffffff'] },
+  litmus:   { label: 'Litmus',   bg: '#f8f6f5', fg: '#10160f', dim: '#9c9a98', accent: '#2f8a2a', colors: ['#dc6a1c', '#2f8a2a', '#4038c8', '#9a6cf2', '#62aef2'] },
 };
 
 function build(id, d) {

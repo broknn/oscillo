@@ -3,7 +3,7 @@
 # Oscillo
 
 Turns one track into moving and printable pictures. Drop in an audio file and Oscillo
-works out its tempo, key, loudness, drums and notes. It then draws the song in 46 looks,
+works out its tempo, key, loudness, drums and notes. It then draws the song in 47 looks,
 and everything can be exported as video, poster or cover art. It runs offline on Windows.
 
 ## Run it
@@ -46,6 +46,9 @@ npm start
   patterns as the bars go by, and you tick which ones it can use.
 - **Video effects:** on the Video look, Kick zoom punches in on each kick, Snare RGB split pulls
   the colours apart on each snare, and Palette recolour maps the footage onto your palette.
+- **Ink Score:** a look in the Organic group. Notes and drums land as wet ink on a scrolling score,
+  with the notes to come waiting as dots. Inks darken where they overlap on light palettes and glow
+  on dark ones. It's made for the Litmus palette; the Ink score page under Presets sets up both.
 - **Presets:** the Presets tab saves your layout, looks, settings, effects, colours, fonts and
   page shape under a name. Loading one leaves your tracks, video, picture and title alone.
 - **Advanced:** a fourth mode beside Compose. Click looks to add them, drag them anywhere on
@@ -73,7 +76,7 @@ npm start
   image: a background, text colour, accent and five-step ramp. It keeps text readable, and it ends
   up as your Custom palette, so you can adjust it. Advanced elements can have their own.
 - **Bottom text:** in Studio, choose which parts show (BPM, key, loudness, look or mode name, time,
-  length), and give the line its own font and colour.
+  length), and give the line its own font and colour. Advanced shows no name there.
 - **Share codes:** in Presets, press Copy code for this setup, or Code beside a saved preset, and
   send the text to a friend. They paste it and press Load. Layout, looks, settings, colours, fonts
   and page shape travel; tracks, pictures, video and installed fonts don't.

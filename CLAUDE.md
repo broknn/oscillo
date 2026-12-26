@@ -25,7 +25,7 @@ product's branding, and don't add licence keys or payment. User docs are in READ
   - `history.js`: undo over snapshots. Anything a preset keeps can be undone with no extra code.
   - `presets.js`: pure save and load. New scene settings must be added to its `KEPT` list; things
     that belong to the project (track, video, picture, title) must stay out.
-- `src/looks/`: 46 looks, registered through `index.js`.
+- `src/looks/`: 47 looks, registered through `index.js`.
 - `src/renderer/`: UI (`app.js`), `exporter.js`, `video.js` (footage frames on demand), `freeEditor.js` (Advanced overlay), analysis `worker.js`, Listen (`listen.js`, which owns its settings, and the `listen-settings` pop-out, joined by the `listen:tell` relay), `controls.js` (setting controls for both windows), `smoke.js`.
 
 ## Rules that keep it working

@@ -693,6 +693,7 @@ function renderFooter() {
   const sc = state.scene, host = $('footerParts');
   host.replaceChildren();
   const parts = { bpm: 'BPM', key: 'Key', lufs: 'Loudness', name: 'Look or mode name', time: 'Time', length: 'Length' };
+  if (sc.mode === 'free') delete parts.name;   // Advanced has no name to show
   for (const [part, label] of Object.entries(parts)) toggle(host, label, sc.footer[part], (v) => { sc.footer[part] = !!v; });
   $('footerColour').value = sc.footer.colour || paletteOf(sc.palette).dim;
   $('footerColourReset').disabled = !sc.footer.colour;
@@ -1047,6 +1048,7 @@ function bindControls() {
     state.scene.mode = v;
     if (v === 'free') enterFree(was);
     renderLooks();
+    renderFooter();
   });
   $('presetName').oninput = syncPresetSave;
   $('savePreset').onclick = async () => {
