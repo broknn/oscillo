@@ -49,6 +49,11 @@ npm start
 - **Ink Score:** a look in the Organic group. Notes and drums land as wet ink on a scrolling score,
   with the notes to come waiting as dots. Inks darken where they overlap on light palettes and glow
   on dark ones. It's made for the Litmus palette; the Ink score page under Presets sets up both.
+- **Projects:** Save (Ctrl+S) keeps a song's work in one `.oscillo` file: the setup, title, typed
+  tempo, export choices, and links to the track, video and pictures. Open (Ctrl+O), the Recent
+  projects list or dropping the file on the window brings it all back. Ctrl+Shift+S saves a copy.
+  The media isn't copied into the file, so keep it beside the project if you move the folder.
+  If the track has moved, Find the track points the project at it again.
 - **Presets:** the Presets tab saves your layout, looks, settings, effects, colours, fonts and
   page shape under a name. Loading one leaves your tracks, video, picture and title alone.
 - **Advanced:** a fourth mode beside Compose. Click looks to add them, drag them anywhere on
@@ -59,6 +64,8 @@ npm start
 - **Title:** Advanced brings the title in as an element, so you can drag it, size it, layer it and
   give it its own colours, font, opacity and alignment. In Compose or an existing Advanced layout,
   add it from the Text group of the look list. It replaces the fixed title while it's on the page.
+- **Show title / Show readouts:** Studio > Page has a switch for each. The readouts are the bottom
+  line; Bottom text picks what's in it. Presets from before the split keep both on or both off.
 - **Preview volume:** the Vol slider next to the waveform only changes what you hear in the app.
   Exports always use the track at its full level.
 - **Comet:** a MIDI look that hangs notes in space as a long trail the camera circles, with links,

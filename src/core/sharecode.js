@@ -149,7 +149,7 @@ export function cleanShared(raw, known, defaults) {
       brush: clamp(s.brush, 0.3, 3, 1), motion: clamp(s.motion, 0.2, 3, 1), density: clamp(s.density, 0.3, 2, 1),
       seed: Math.round(clamp(s.seed, 0, 1e9, 0)),
       params: cleanParams(s.params, known),
-      chrome: s.chrome !== false, labels: s.labels !== false, transparent: s.transparent === true,
+      chrome: s.chrome !== false, readouts: (s.readouts ?? s.chrome) !== false, labels: s.labels !== false, transparent: s.transparent === true,
       footer: cleanFooter(s.footer, defaults.footer),
     },
   };

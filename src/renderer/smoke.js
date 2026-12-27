@@ -6,6 +6,7 @@ import { PAGES } from '../core/pages.js';
 import { applyPreset, capturePreset } from '../core/presets.js';
 import { Stage, defaultScene } from '../core/stage.js';
 import { PALETTES } from '../core/style.js';
+import { testProjects } from './smokeProjects.js';
 
 const app = window.app;
 
@@ -24,7 +25,7 @@ addEventListener('error', (e) => fail(`window error: ${e.message}`));
 addEventListener('unhandledrejection', (e) => fail(`rejection: ${e.reason?.message ?? e.reason}`));
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const { out } = await window.sp.smokeInfo();
+const { out, only } = await window.sp.smokeInfo();
 const sep = out.includes('\\') ? '\\' : '/';
 const file = (n) => `${out}${sep}${n}`;
 
@@ -48,6 +49,12 @@ async function contact(A, name, ids, palette, W = 6, tile = 430) {
   const blob = await sheet.convertToBlob({ type: 'image/png' });
   await window.sp.write(file(name), new Uint8Array(await blob.arrayBuffer()));
   return times;
+}
+
+const projectTest = () => testProjects({ app, file, fail, report, wait });
+if (only === 'projects') {
+  try { await projectTest(); } catch (e) { fail(e.stack ?? String(e)); }
+  await window.sp.smokeDone(report);
 }
 
 try {
@@ -111,7 +118,7 @@ try {
     const sheet = new OffscreenCanvas(320 * cropTries.length, 180), sx = sheet.getContext('2d');
     for (const [k, crop] of cropTries.entries()) {
       const c = new OffscreenCanvas(320, 180), g = c.getContext('2d', { willReadFrequently: true });
-      const scene = { ...defaultScene(), look: 'video', video: footage, chrome: false, palette: 'plasma', params: { video: crop } };
+      const scene = { ...defaultScene(), look: 'video', video: footage, chrome: false, readouts: false, palette: 'plasma', params: { video: crop } };
       const st = new Stage();
       await st.prepare(A, 38, scene);
       st.render(g, 320, 180, A, 38, scene);
@@ -179,7 +186,7 @@ try {
   // Sync check: the spectrum's bass bars, measured later from the finished file.
   app.state.scene.look = 'spectrum';
   app.state.scene.palette = 'graphite';
-  app.state.scene.chrome = false;
+  app.state.scene.chrome = app.state.scene.readouts = false;
   document.querySelector('#xFormat [data-v="1:1"]').click();
   document.querySelector('#xFps [data-v="60"]').click();
   document.querySelector('#xStart [data-v="head"]').click();
@@ -187,7 +194,7 @@ try {
   await app.doExportVideo(file('sync.mp4'));
   document.querySelector('#xStart [data-v="best"]').click();
   document.querySelector('#xFps [data-v="30"]').click();
-  app.state.scene.chrome = true;
+  app.state.scene.chrome = app.state.scene.readouts = true;
 
   // Video: the three real paths through FFmpeg.
   document.querySelector('#xFormat [data-v="9:16"]').click();
@@ -289,7 +296,7 @@ try {
   // Beat Chop out to a real file, then back in to prove the frames landed where planned.
   {
     const sc = app.state.scene;
-    sc.mode = 'single'; sc.look = 'video'; sc.chrome = false;
+    sc.mode = 'single'; sc.look = 'video'; sc.chrome = sc.readouts = false;
     sc.params.video = { chop: 1, time: 5, gate: 0 };    // Hold beat
     document.querySelector('#xFormat [data-v="16:9"]').click();
     document.querySelector('#xFps [data-v="30"]').click();
@@ -311,7 +318,7 @@ try {
       await window.sp.write(file(name), new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()));
     };
     await repeat('chop-gate.png', { chop: 1, time: 0, gate: 9, target: 2 });
-    sc.params = {}; sc.chrome = true;
+    sc.params = {}; sc.chrome = sc.readouts = true;
   }
 
   // Advanced mode: real drags on the overlay, then the result through export.
@@ -368,7 +375,7 @@ try {
     const kickAt = strongest(A.byType.kick.filter((h) => h.t > 20)) + 0.01;
     const snareAt = strongest(A.byType.snare.filter((h) => h.t > 20)) + 0.01;
     const shot = async (t, params, name) => {
-      const scene = { ...defaultScene(), look: 'video', video: sc.video, palette: 'plasma', chrome: false, params: { video: params } };
+      const scene = { ...defaultScene(), look: 'video', video: sc.video, palette: 'plasma', chrome: false, readouts: false, params: { video: params } };
       const c = new OffscreenCanvas(960, 540), x = c.getContext('2d', { willReadFrequently: true }), st = new Stage();
       await st.prepare(A, t, scene);
       st.render(x, 960, 540, A, t, scene);
@@ -422,7 +429,7 @@ try {
     tab.click();
     const name = document.getElementById('presetName'), save = document.getElementById('savePreset');
     const typeName = (v) => { name.value = v; name.dispatchEvent(new Event('input')); };
-    sc.mode = 'single'; sc.look = 'video'; sc.palette = 'ember'; sc.font = 'Impact'; sc.chrome = false;
+    sc.mode = 'single'; sc.look = 'video'; sc.palette = 'ember'; sc.font = 'Impact'; sc.chrome = sc.readouts = false;
     sc.params.video = { chop: 1, zoom: 1, tint: 1 };
     typeName('Smoke one');
     if (save.textContent !== 'Save') fail('new name should offer Save');
@@ -438,7 +445,7 @@ try {
     if ('video' in stored[0].scene) fail('preset saved the video');
 
     const footage = sc.video;
-    sc.palette = 'moss'; sc.font = ''; sc.mode = 'compose'; sc.params = {}; sc.chrome = true;
+    sc.palette = 'moss'; sc.font = ''; sc.mode = 'compose'; sc.params = {}; sc.chrome = sc.readouts = true;
     document.querySelector('#presetList .presetname').click();
     if (sc.palette !== 'ember' || sc.font !== 'Impact' || sc.mode !== 'single' || sc.look !== 'video' || !sc.params.video?.zoom || sc.chrome) fail('preset did not restore');
     if (sc.video !== footage) fail('preset dropped the video');
@@ -454,8 +461,8 @@ try {
     if ((await window.sp.readPresets()).length !== 0) fail('preset did not delete');
     report.steps.presets = 'ok';
     document.querySelector('[data-tab="looks"]').click();
-    sc.font = ''; sc.palette = 'carbon'; sc.chrome = true; sc.params = {};
-    document.getElementById('chrome').checked = true;
+    sc.font = ''; sc.palette = 'carbon'; sc.chrome = sc.readouts = true; sc.params = {};
+    document.getElementById('chrome').checked = document.getElementById('readouts').checked = true;
     app.renderStudio(); app.renderLooks();
   }
 
@@ -512,6 +519,24 @@ try {
       labels: await differs({ ...defaultScene(), look: 'scope' }, { ...defaultScene(), look: 'scope', labels: false }),
     };
     report.steps.title = looseTitle;
+    // The title and the readouts have a switch each, and neither touches the other's half.
+    {
+      const drawn = (over) => {
+        const c = new OffscreenCanvas(480, 270), x = c.getContext('2d', { willReadFrequently: true });
+        app.stage.render(x, 480, 270, app.state.cur.A, 20, { ...defaultScene(), mode: 'free', free: [], ...over });
+        const ink = (y) => { const d = x.getImageData(0, y, 480, 60).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[0]) > 40) n++; return n > 20; };
+        return `${ink(0)},${ink(210)}`;
+      };
+      const got = [drawn({}), drawn({ chrome: false }), drawn({ readouts: false }), drawn({ chrome: false, readouts: false })].join(' ');
+      report.steps.titleAndReadouts = got;
+      if (got !== 'true,true false,true true,false false,false') fail(`title and readouts are not separate: ${got}`);
+      for (const [id, other] of [['chrome', 'readouts'], ['readouts', 'chrome']]) {
+        const was = [sc[id], sc[other]], box = document.getElementById(id);
+        box.click();
+        if (sc[id] === was[0] || sc[other] !== was[1]) fail(`${id} box changed the wrong thing`);
+        box.click();
+      }
+    }
     const labelBox = document.getElementById('labels');
     labelBox.click();
     if (sc.labels !== false) fail('corner labels box did nothing');
@@ -820,9 +845,10 @@ try {
     await inSettings(`document.getElementById('reset').click()`);
     await until(`!window.__listenView.scene.params.video`, 'reset');
     await inSettings(`window.sp.tellListen({ video: 'Z:/no/such/file.mp4' })`);
-    await wait(1200);
+    const explained = () => inSettings(`document.getElementById('videoNote').textContent.includes("Couldn't read")`);
+    for (let k = 0; k < 50 && !(await explained()); k++) await wait(200);
     if (!(await inListen('!!window.__listenView.scene.video'))) fail('a bad video dropped the good one');
-    if (!(await inSettings(`document.getElementById('videoNote').textContent.includes("Couldn't read")`))) fail('a bad video was not explained');
+    if (!(await explained())) fail('a bad video was not explained');
     await inListen(`(() => { const s = document.getElementById('look'); s.value = 'spectrum'; s.dispatchEvent(new Event('change')); })()`);
     await wait(200);
     if (await inSettings(`document.querySelector('#basics select').selectedOptions[0].text !== 'Spectrum'`)) fail('settings did not follow the Listen bar');
@@ -858,6 +884,7 @@ try {
     app.audio.gain.disconnect(meter);
   }
   app.pause();
+  await projectTest();
 } catch (e) {
   fail(e.stack ?? String(e));
 }

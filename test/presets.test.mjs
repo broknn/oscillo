@@ -80,5 +80,15 @@ check('adds a new name', putPreset([a], b).length === 2);
 const replaced = putPreset([a, b], { name: 'A', v: 3 });
 check('replaces in place', replaced.length === 2 && replaced[0].v === 3);
 
+// The title and readouts used to share a switch.
+{
+  const defaults = defaultScene();
+  const both = (sc) => `${sc.chrome},${sc.readouts}`;
+  for (const [saved, want] of [[{ chrome: false }, 'false,false'], [{ chrome: true }, 'true,true'], [{}, 'true,true'], [{ chrome: false, readouts: true }, 'false,true'], [{ chrome: true, readouts: false }, 'true,false']]) {
+    const preset = { name: 'p', aspect: '16:9', scene: saved };
+    check(`title and readouts from ${JSON.stringify(saved)}`, both(applyPreset(defaultScene(), preset, defaults, LOOKS)) === want && both(cleanShared(preset, LOOKS, defaults).scene) === want);
+  }
+}
+
 console.log(fails ? `\n${fails} failed` : '\nall passed');
 process.exit(fails ? 1 : 0);

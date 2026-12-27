@@ -2,7 +2,7 @@
 // Tracks, video, pictures and the title belong to the project, so they stay out of it.
 
 const KEPT = ['mode', 'look', 'cells', 'cellOpts', 'columns', 'free', 'autoList', 'autoBars', 'palette',
-  'font', 'mono', 'brush', 'motion', 'density', 'seed', 'params', 'chrome', 'labels', 'footer', 'transparent'];
+  'font', 'mono', 'brush', 'motion', 'density', 'seed', 'params', 'chrome', 'readouts', 'labels', 'footer', 'transparent'];
 
 const copy = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
@@ -16,6 +16,8 @@ export function capturePreset(name, scene, aspect, size) {
 // this version doesn't have are dropped, so older and newer presets both open cleanly.
 export function applyPreset(scene, preset, defaults, known) {
   for (const key of KEPT) scene[key] = copy(preset.scene?.[key] ?? defaults[key]);
+  // Older presets had one switch for the title and the readouts.
+  scene.readouts = preset.scene?.readouts ?? preset.scene?.chrome ?? defaults.readouts;
   const ok = (id) => Object.hasOwn(known, id);
   scene.cells = scene.cells.filter(ok);
   scene.autoList = scene.autoList.filter(ok);

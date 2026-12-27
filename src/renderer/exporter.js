@@ -81,7 +81,7 @@ export function renderSvg(A, scene, t) {
   const look = LOOKS[scene.look];
   const flat = { ...scene, transparent: false };
   const at = posterTime(A, scene, t);
-  const box = frameBox(W, H, scene.chrome);
+  const box = frameBox(W, H, scene);
   const s = stage.makeState(A, look, flat, W, H, box, at);
   svg.save();
   svg.beginPath(); svg.rect(box.x, box.y, box.w, box.h); svg.clip();
@@ -91,7 +91,7 @@ export function renderSvg(A, scene, t) {
     look.draw(svg, s);
   }
   svg.restore();
-  if (scene.chrome) stage.drawChrome(svg, W, H, A, at, flat);
+  stage.drawChrome(svg, W, H, A, at, flat);
   return svg.toString();
 }
 

@@ -25,6 +25,9 @@ product's branding, and don't add licence keys or payment. User docs are in READ
   - `history.js`: undo over snapshots. Anything a preset keeps can be undone with no extra code.
   - `presets.js`: pure save and load. New scene settings must be added to its `KEPT` list; things
     that belong to the project (track, video, picture, title) must stay out.
+  - `project.js`: one song's work, a preset plus title, tempo and media links. `cleanProject`
+    rebuilds opened files field by field; `projectKey` decides what counts as unsaved.
+    `src/main/projects.js` owns the disk side: links, media checks and the recent list.
 - `src/looks/`: 47 looks, registered through `index.js`.
 - `src/renderer/`: UI (`app.js`), `exporter.js`, `video.js` (footage frames on demand), `freeEditor.js` (Advanced overlay), analysis `worker.js`, Listen (`listen.js`, which owns its settings, and the `listen-settings` pop-out, joined by the `listen:tell` relay), `controls.js` (setting controls for both windows), `smoke.js`.
 
@@ -48,6 +51,8 @@ product's branding, and don't add licence keys or payment. User docs are in READ
   `scene.palette` and an Advanced element's `palette` can be either. Text in looks uses `s.mono`,
   never the `MONO` constant, or font choices won't reach it.
 - Opacity must go through `Stage.withOpacity`, not `globalAlpha`, because looks set their own alpha.
+- `scene.chrome` is the title and `scene.readouts` the bottom line: separate on purpose, so keep
+  a switch for each. Setups without `readouts` take it from `chrome`.
 - `drawChrome` leaves the title out while the Title element is showing. Corner text goes behind
   `s.labels`.
 - `offline: true` keeps a look out of Listen, which has no track-wide data such as the beat grid.
@@ -62,6 +67,7 @@ product's branding, and don't add licence keys or payment. User docs are in READ
 
 ## Checking changes
 
+`npm run smoke -- --only=projects` checks just saving and opening projects, in seconds.
 `npm test` for analysis, `npm run smoke` for everything else. The smoke test writes pictures
 and `report.json` to `--out=<dir>` (default: a temp folder), so look at the contact sheets
 `looks-dark.png` and `looks-light.png`. The `audio:decode` error it logs is the deliberate

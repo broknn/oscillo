@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const projects = require('./projects.js');
 
 const smoke = process.argv.includes('--smoke');
 const smokeOut = (process.argv.find((a) => a.startsWith('--out=')) ?? '').slice(6) || path.join(os.tmpdir(), 'oscillo-smoke');
@@ -35,6 +36,7 @@ function createMain() {
   mainWindow.setMenu(null);
   if (smoke) mainWindow.webContents.setAudioMuted(true); // tests stay silent; level checks read before the output
   mainWindow.loadFile(renderer('index.html'), { query: smoke ? { smoke: '1' } : {} });
+  mainWindow.on('close', closeWithProject);
   mainWindow.on('closed', () => { mainWindow = null; listenWindow?.close(); });
 }
 
@@ -126,6 +128,8 @@ ipcMain.handle('audio:decode', async (_e, file) => ({
   name: path.basename(file, path.extname(file)),
 }));
 
+const readPicture = (f) => ({ path: f, name: path.basename(f), bytes: fs.readFileSync(f) });
+
 ipcMain.handle('images:pick', async () => {
   const r = await dialog.showOpenDialog(mainWindow, {
     title: 'Add pictures',
@@ -133,7 +137,7 @@ ipcMain.handle('images:pick', async () => {
     filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }],
   });
   if (r.canceled) return [];
-  return r.filePaths.map((f) => ({ name: path.basename(f), bytes: fs.readFileSync(f) }));
+  return r.filePaths.map(readPicture);
 });
 
 ipcMain.handle('image:pick', async () => {
@@ -143,8 +147,7 @@ ipcMain.handle('image:pick', async () => {
     filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }],
   });
   if (r.canceled) return null;
-  const f = r.filePaths[0];
-  return { name: path.basename(f), bytes: fs.readFileSync(f), ext: path.extname(f).slice(1) };
+  return readPicture(r.filePaths[0]);
 });
 
 // --- video: footage becomes a folder of frames, for instant exact access at any time -----
@@ -235,6 +238,60 @@ ipcMain.handle('presets:write', (_e, list) => {
   fs.writeFileSync(tmp, JSON.stringify(list, null, 2));
   fs.renameSync(tmp, file);
 });
+
+// --- projects -------------------------------------------------------------------
+
+const PROJECT_FILES = [{ name: 'Oscillo project', extensions: ['oscillo'] }];
+const recentFile = () => path.join(app.getPath('userData'), 'recent.json');
+let unsaved = '', closing = false;
+
+async function askToSave(name) {
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'question', title: 'Oscillo', message: `Save changes to "${name}"?`,
+    buttons: ['Save', "Don't save", 'Cancel'], defaultId: 0, cancelId: 2, noLink: true,
+  });
+  return ['save', 'discard', 'cancel'][response];
+}
+
+// Only a project that was opened or saved can hold up closing.
+async function closeWithProject(e) {
+  if (!unsaved || closing || smoke) return;
+  e.preventDefault();
+  const answer = await askToSave(unsaved);
+  if (answer === 'save') mainWindow.webContents.send('project:saveAndClose');
+  if (answer === 'discard') { closing = true; mainWindow.close(); }
+}
+
+ipcMain.on('project:unsaved', (_e, name) => { unsaved = String(name || ''); });
+ipcMain.on('project:close', () => { closing = true; mainWindow?.close(); });
+ipcMain.handle('project:ask', (_e, name) => (smoke ? 'discard' : askToSave(name)));
+ipcMain.handle('project:pick', async () => {
+  const r = await dialog.showOpenDialog(mainWindow, { title: 'Open a project', properties: ['openFile'], filters: PROJECT_FILES });
+  return r.canceled ? null : r.filePaths[0];
+});
+ipcMain.handle('project:save', async (_e, { file, name, project }) => {
+  if (!file) {
+    const track = project.files.track;
+    const dir = track?.path ? path.dirname(track.path) : app.getPath('documents');
+    const r = await dialog.showSaveDialog(mainWindow, { title: 'Save project', defaultPath: path.join(dir, `${name}.oscillo`), filters: PROJECT_FILES });
+    if (r.canceled) return null;
+    file = r.filePath;
+  }
+  projects.saveProject(file, project);
+  projects.addRecent(recentFile(), file, project.files.track?.name);
+  return file;
+});
+ipcMain.handle('project:read', (_e, file) => {
+  const read = projects.readProject(file);
+  return { ...read, file, name: path.basename(file, path.extname(file)) };
+});
+ipcMain.handle('project:opened', (_e, file, track) => projects.addRecent(recentFile(), file, track));
+ipcMain.handle('project:picture', (_e, file) => {
+  if (!projects.isPicture(file)) throw new Error('Not a picture');
+  return readPicture(file);
+});
+ipcMain.handle('project:recent', () => projects.readRecent(recentFile()).map((r) => ({ ...r, gone: !fs.existsSync(r.path) })));
+ipcMain.handle('project:forget', (_e, file) => projects.dropRecent(recentFile(), file));
 
 // --- files --------------------------------------------------------------------
 
@@ -327,7 +384,7 @@ ipcMain.on('listen:tell', (e, message) => {
 
 // --- smoke test support --------------------------------------------------------
 
-ipcMain.handle('smoke:info', () => ({ out: smokeOut, muted: mainWindow.webContents.isAudioMuted() }));
+ipcMain.handle('smoke:info', () => ({ out: smokeOut, only: (process.argv.find((a) => a.startsWith('--only=')) ?? '').slice(7), muted: mainWindow.webContents.isAudioMuted() }));
 ipcMain.handle('smoke:listenPin', async () => {
   await listenWindow.webContents.executeJavaScript('document.getElementById("pin").click()', true);
   await new Promise((r) => setTimeout(r, 200));

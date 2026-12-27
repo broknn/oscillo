@@ -27,7 +27,8 @@ export const defaultScene = () => ({
   seed: 0,
   params: {},
   title: '',
-  chrome: true,
+  chrome: true,            // the fixed title; it covered the readouts too before they had a switch
+  readouts: true,          // the bottom line
   labels: true,            // the small name in the corner of an element
   footer: { ...FOOTER },   // what the bottom line shows, and in what font and colour
   transparent: false,
@@ -38,10 +39,11 @@ export const defaultScene = () => ({
 
 const fmtTime = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
-export function frameBox(W, H, chrome) {
+// Room is only kept for the text that's showing.
+export function frameBox(W, H, { chrome, readouts }) {
   const m = Math.min(W, H) * 0.055;
-  if (!chrome) return { x: m * 0.4, y: m * 0.4, w: W - m * 0.8, h: H - m * 0.8 };
-  const top = m + Math.min(W, H) * 0.085, bottom = m + Math.min(W, H) * 0.05;
+  if (!chrome && !readouts) return { x: m * 0.4, y: m * 0.4, w: W - m * 0.8, h: H - m * 0.8 };
+  const top = m + (chrome ? Math.min(W, H) * 0.085 : 0), bottom = m + (readouts ? Math.min(W, H) * 0.05 : 0);
   return { x: m, y: top, w: W - 2 * m, h: H - top - bottom };
 }
 
@@ -58,7 +60,7 @@ export class Stage {
 
   // Where Compose would put things right now, as boxes on the page.
   composeBoxes(scene, W, H) {
-    const box = frameBox(W, H, scene.chrome);
+    const box = frameBox(W, H, scene);
     const { cols, rows, items } = composeLayout(scene.cells, scene.cellOpts, W, H, scene.columns);
     const gap = Math.min(W, H) * 0.012;
     const cw = (box.w - gap * (cols - 1)) / cols, ch = (box.h - gap * (rows - 1)) / rows;
@@ -215,7 +217,7 @@ export class Stage {
     g.save();
     if (scene.transparent) g.clearRect(0, 0, W, H);
     else { g.fillStyle = paletteOf(scene.palette).bg; g.fillRect(0, 0, W, H); }
-    const box = frameBox(W, H, scene.chrome);
+    const box = frameBox(W, H, scene);
 
     if (scene.mode === 'compose') {
       for (const cell of this.composeBoxes(scene, W, H)) {
@@ -228,7 +230,7 @@ export class Stage {
       const id = scene.mode === 'auto' ? this.autoLook(A, scene, t) : scene.look;
       this.drawCell(g, A, id, scene, W, H, box, t);
     }
-    if (scene.chrome) this.drawChrome(g, W, H, A, t, scene);
+    this.drawChrome(g, W, H, A, t, scene);
     g.restore();
   }
 
@@ -237,12 +239,13 @@ export class Stage {
     const min = Math.min(W, H), m = min * 0.055;
     g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     // The Title element stands in for this one.
-    if (!this.shows(A, t, scene, 'title')) {
+    if (scene.chrome && !this.shows(A, t, scene, 'title')) {
       g.fillStyle = pal.fg;
       g.font = `700 ${min * 0.042}px ${fontStack(scene.font, FONT)}`;
       g.fillText(scene.title || A.name || 'Untitled', m, m + min * 0.042);
     }
 
+    if (!scene.readouts) return;
     const sz = min * 0.0185, show = { ...FOOTER, ...scene.footer };
     g.font = `400 ${sz}px ${fontStack(show.font || scene.mono, MONO)}`;
     const y = H - m + sz * 0.2;

@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('c'), g = canvas.getContext('2d');
 const A = new LiveAnalysis();
 const stage = new Stage();
-const scene = { ...defaultScene(), look: 'spectrum', chrome: false, title: 'Listening' };
+const scene = { ...defaultScene(), look: 'spectrum', chrome: false, readouts: false, title: 'Listening' };
 const SLIDERS = ['brush', 'motion', 'density'];
 let pinned = true, videoFile = '', videoNote = 'No video chosen.', videoJob = 0, videoBusy = false;
 

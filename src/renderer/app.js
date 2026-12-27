@@ -10,6 +10,7 @@ import { slider, toggle, lookControls } from './controls.js';
 import { inPage, dropIn, replaceItem, replaceCell } from '../core/freeform.js';
 import { History } from '../core/history.js';
 import { capturePreset, applyPreset, putPreset } from '../core/presets.js';
+import { makeProject, cleanProject, projectKey } from '../core/project.js';
 import { PAGES } from '../core/pages.js';
 import { paletteFromPixels } from '../core/imagepalette.js';
 import { encodeShare, decodeShare } from '../core/sharecode.js';
@@ -24,6 +25,7 @@ const state = {
   scene: defaultScene(),
   t: 0, playing: false, aspect: '16:9', layoutCell: null, autoCell: null, custom: null, fonts: [], presets: [],
   exporting: false, cancel: false,
+  project: null,   // { file, name, track, lost, key } once opened or saved
 };
 const stage = new Stage();
 const canvas = $('stage'), g = canvas.getContext('2d');
@@ -136,6 +138,7 @@ function runQueue() {
     busy(null);
   }).finally(() => {
     analysing = false;
+    item.settled?.();
     renderPlaylist();
     runQueue();
   });
@@ -206,6 +209,18 @@ async function selectTrack(item) {
   drawWave();
 }
 
+function unselectTrack() {
+  if (state.playing) pause();
+  state.cur = null; state.t = 0; waveImage = null;
+  $('empty').hidden = false;
+  $('facts').hidden = true;
+  for (const id of ['exportVideo', 'xPng', 'xPdf', 'xSvg', 'xCover']) $(id).disabled = true;
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  wg.clearRect(0, 0, waveCanvas.width, waveCanvas.height);
+  syncTransport();
+  renderPlaylist();
+}
+
 function showTempo() { $('fBpm').value = state.cur.A.bpm; }
 
 function setTempo(bpm) {
@@ -251,7 +266,7 @@ async function loadDemo() {
     b.setInt16(46 + i * 4, Math.max(-1, Math.min(1, R[i])) * 32767, true);
   }
   const file = await window.sp.tmpTrack(new Uint8Array(b.buffer));
-  const item = { path: file, name: 'Demo beat', status: 'waiting', A: null };
+  const item = { path: file, name: 'Demo beat', status: 'waiting', A: null, demo: true };
   state.tracks.push(item);
   queue.push(item);
   renderPlaylist();
@@ -511,7 +526,7 @@ function enterFree(from) {
   const sc = state.scene;
   if (sc.free.length) return;
   const [W, H] = FORMATS[state.aspect];
-  const boxes = from === 'compose' ? stage.composeBoxes(sc, W, H) : [{ id: sc.look, ...frameBox(W, H, sc.chrome) }];
+  const boxes = from === 'compose' ? stage.composeBoxes(sc, W, H) : [{ id: sc.look, ...frameBox(W, H, sc) }];
   sc.free = boxes.map((b) => inPage({ id: b.id, x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H, opacity: sc.cellOpts[b.id]?.opacity ?? 1 }));
   free.selected = sc.free[sc.free.length - 1]?.id ?? null;
   if (sc.chrome && !sc.free.some((it) => it.id === 'title')) sc.free.push(titleBox(W, H));
@@ -629,7 +644,7 @@ function snapshot() {
 }
 
 // Runs after the control's own handler has made its change.
-const noteChange = () => setTimeout(() => history?.note(snapshot()));
+const noteChange = () => setTimeout(() => { history?.note(snapshot()); showProject(); });
 
 function restore(saved) {
   if (!saved) return;
@@ -652,6 +667,7 @@ function loadPreset(preset) {
   state.custom = typeof sc.palette === 'object' ? sc.palette : state.custom;
   state.layoutCell = state.autoCell = free.selected = null;
   $('chrome').checked = sc.chrome;
+  $('readouts').checked = sc.readouts;
   $('labels').checked = sc.labels;
   $('overlay').checked = sc.transparent;
   canvas.classList.toggle('checker', sc.transparent);
@@ -659,6 +675,221 @@ function loadPreset(preset) {
   renderStudio();
   fontPickers();
   noteChange();
+}
+
+// --- projects -------------------------------------------------------------------
+
+const OUTPUT = { length: 'xLength', res: 'xRes', fps: 'xFps', start: 'xStart' };
+
+// Everything a project keeps. Media that was missing on opening keeps its old link until
+// something replaces it, so saving doesn't lose track of it.
+function captureProject() {
+  const sc = state.scene, lost = state.project?.lost ?? {}, cur = state.cur;
+  const link = (it) => ({ path: it.path, name: it.name });
+  const track = cur ? { ...(cur.demo ? { demo: true, name: cur.name } : link(cur)), ...(cur.bpm && { bpm: cur.bpm }) } : lost.track;
+  return makeProject({
+    setup: capturePreset('', sc, state.aspect, presetSize()),
+    title: sc.title, at: state.t, track,
+    video: sc.video?.path ? link(sc.video) : lost.video,
+    image: sc.image?.path ? link(sc.image) : lost.image,
+    images: [...sc.images.filter((it) => it.path).map(link), ...(lost.images ?? [])],
+    output: Object.fromEntries(Object.entries(OUTPUT).map(([key, id]) => [key, segValue(id)])),
+  });
+}
+
+// With another song selected, only the setup can have changed.
+function projectChanged() {
+  const p = state.project;
+  if (!p) return false;
+  const now = captureProject();
+  if (state.cur && trackKey(state.cur) !== p.track) now.files.track = JSON.parse(p.key).files.track;
+  return projectKey(now) !== p.key;
+}
+
+let shownProject = null;
+function showProject() {
+  if (state.opening) return;
+  const p = state.project, changed = projectChanged(), now = JSON.stringify([p?.file, changed, state.cur?.path]);
+  if (now === shownProject) return;
+  shownProject = now;
+  $('projectName').textContent = p ? `${p.name}${changed ? ' (unsaved changes)' : ''}` : 'Not saved yet';
+  $('projectName').title = p?.file ?? '';
+  $('projectName').classList.toggle('saved', !!p);
+  $('saveProject').disabled = !state.cur && !p;
+  window.sp.setUnsaved(changed ? p.name : '');
+}
+
+function projectNote(text, findTrack = false) {
+  $('projectNote').textContent = text;
+  $('projectNote').hidden = !text;
+  $('findTrack').hidden = !findTrack;
+}
+
+async function renderRecent() {
+  const list = await window.sp.recentProjects();
+  $('recentBox').hidden = !list.length;
+  $('recentList').replaceChildren(...list.map((r) => {
+    const li = document.createElement('li');
+    const open = document.createElement('button'); open.className = 'open'; open.textContent = r.name;
+    open.title = r.gone ? `Moved or deleted: ${r.path}` : r.path;
+    open.classList.toggle('gone', r.gone);
+    if (r.track && r.track !== r.name) { const track = document.createElement('small'); track.textContent = r.track; open.append(track); }
+    open.onclick = () => openProject(r.path);
+    const forget = document.createElement('button'); forget.className = 'forget'; forget.textContent = '\u00d7';
+    forget.title = 'Take off this list. The file stays.';
+    forget.onclick = async () => { await window.sp.forgetProject(r.path); renderRecent(); };
+    li.append(open, forget);
+    return li;
+  }));
+}
+
+// A project belongs to one song, so saving with another song selected asks for a new file.
+async function saveProject({ copy = false, to = null } = {}) {
+  if (state.opening || (!state.cur && !state.project)) return null;
+  const p = state.project, project = captureProject();
+  const sameSong = p && (!state.cur || p.track === trackKey(state.cur));
+  try {
+    const name = safeName(state.scene.title || state.cur?.name || p?.name || 'Project');
+    const file = await window.sp.saveProject({ file: to ?? (sameSong && !copy ? p.file : null), name, project });
+    if (!file) return null;
+    state.project = {
+      file, name: file.split(/[\\/]/).pop().replace(/\.oscillo$/i, ''),
+      track: state.cur ? trackKey(state.cur) : p.track, lost: p?.lost ?? {}, key: projectKey(project),
+    };
+    if (state.cur) projectNote('');
+    shownProject = null;
+    showProject();
+    renderRecent();
+    return file;
+  } catch (e) {
+    projectNote(`Couldn't save: ${e.message}`);
+    console.error(e);
+    return null;
+  }
+}
+
+const trackKey = (item) => (item.demo ? 'demo' : item.path.toLowerCase());
+
+// False if the user would rather stay.
+async function settleChanges() {
+  if (!projectChanged()) return true;
+  const answer = await window.sp.askToSave(state.project.name);
+  if (answer === 'save') return !!(await saveProject());
+  return answer === 'discard';
+}
+
+function clearMedia() {
+  const sc = state.scene;
+  if (sc.video) { sc.video.close(); window.sp.dropVideo(sc.video.dir); sc.video = null; }
+  for (const it of sc.images) it.bitmap.close();
+  sc.images = []; sc.image = null;
+  $('videoName').textContent = 'For the Video look';
+  $('imageName').textContent = 'For the Portrait pen';
+}
+
+function setTitle(title) { state.scene.title = title; $('title').value = title; }
+
+async function newProject() {
+  if (state.opening || state.exporting || !(await settleChanges())) return;
+  clearMedia();
+  setTitle('');
+  loadPreset(capturePreset('', defaultScene(), '16:9'));
+  state.project = null;
+  history = new History(snapshot());
+  projectNote('');
+  showProject();
+}
+
+// The song from a project: the one already in the list, or read afresh.
+async function projectTrack(link) {
+  let item = state.tracks.find((t) => (link.demo ? t.demo : t.path.toLowerCase() === link.path.toLowerCase()) && t.status !== 'failed');
+  if (!item && link.demo) item = await loadDemo();
+  if (!item) { addFiles([link.path]); item = state.tracks.at(-1); }
+  if (!item.A && item.status !== 'ready') await new Promise((resolve) => { item.settled = resolve; });
+  if (item.status === 'failed') throw new Error(`Could not read ${item.name}`);
+  if (link.bpm) { item.bpm = link.bpm; item.A?.setTempo(link.bpm); stage.layers.clear(); }
+  await selectTrack(item);
+}
+
+async function openProject(from) {
+  if (state.opening || state.exporting) return false;
+  const file = from ?? await window.sp.pickProject();
+  if (!file || !(await settleChanges())) return false;
+  let read, project;
+  try {
+    read = await window.sp.readProject(file);
+    project = cleanProject(read.project, LOOKS, defaultScene());
+  } catch (e) {
+    projectNote(`Couldn't open that project: ${e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`);
+    renderRecent();
+    return false;
+  }
+  state.opening = true;
+  if (state.playing) pause();
+  const { files } = project, lost = { images: [] }, trouble = [];
+  // One bad file must not stop the rest from opening.
+  const bring = async (it, load, onLost) => {
+    if (!it) return;
+    try {
+      if (!it.demo && read.missing.includes(it.path)) throw new Error('missing');
+      await load(it);
+    } catch (e) {
+      onLost(it);
+      trouble.push(it.name || it.path);
+      if (e.message !== 'missing') console.warn(e);
+    }
+  };
+  try {
+    clearMedia();
+    await bring(files.track, projectTrack, (it) => { lost.track = it; });
+    if (lost.track) unselectTrack();
+    await bring(files.video, async (it) => { if (!(await setVideo(it.path, true))) throw new Error('unreadable'); }, (it) => { lost.video = it; });
+    await bring(files.image, async (it) => setImage(await window.sp.readPicture(it.path)), (it) => { lost.image = it; });
+    for (const it of files.images) await bring(it, async () => addImages([await window.sp.readPicture(it.path)]), () => lost.images.push(it));
+    loadPreset(project.setup);
+    setTitle(project.title);
+    for (const [key, value] of Object.entries(project.output)) setSeg(OUTPUT[key], value);
+    if (state.cur) seek(project.at);
+    const track = files.track ? (files.track.demo ? 'demo' : files.track.path.toLowerCase()) : null;
+    state.project = { file, name: read.name, track, lost, key: '' };
+    state.project.key = projectKey(captureProject());
+    history = new History(snapshot());
+    projectNote(trouble.length ? `Couldn't find ${trouble.join(', ')}. The rest is open.` : '', !!lost.track);
+    await window.sp.openedProject(file, files.track?.name ?? '');
+  } finally {
+    state.opening = false;
+    shownProject = null;
+    showProject();
+    renderRecent();
+  }
+  return true;
+}
+
+// For a project whose song has moved.
+async function findTrack(path) {
+  const lost = state.project?.lost;
+  path ??= (await window.sp.pickAudio())[0];
+  if (!path || !lost?.track) return;
+  const at = lost.track;
+  try {
+    await projectTrack({ path, bpm: at.bpm });
+    state.project.track = trackKey(state.cur);
+    delete lost.track;
+    projectNote('Found the track. Save to keep the new place.');
+  } catch (e) { projectNote(e.message, true); }
+  shownProject = null;
+  showProject();
+}
+
+function bindProjects() {
+  $('newProject').onclick = newProject;
+  $('openProject').onclick = () => openProject();
+  $('saveProject').onclick = () => saveProject();
+  $('findTrack').onclick = () => findTrack();
+  window.sp.onSaveAndClose(async () => { if (await saveProject()) window.sp.closeApp(); });
+  // Loading media and typing tempo finish on their own time, so look again now and then.
+  setInterval(showProject, 1000);
+  renderRecent();
 }
 
 function shareNote(message) {
@@ -806,7 +1037,7 @@ function pickLook(id) {
   renderLooks();
 }
 
-async function setVideo(path) {
+async function setVideo(path, inProject = false) {
   const sc = state.scene, name = path.split(/[\\/]/).pop();
   $('videoName').textContent = `Preparing ${name}`;
   busy(`Preparing ${name}`, 0.1);
@@ -814,12 +1045,13 @@ async function setVideo(path) {
     const info = await window.sp.prepareVideo(path);
     const source = await new VideoSource(info).open();
     const old = sc.video;
+    source.path = path;
     sc.video = source;
     if (old) { old.close(); window.sp.dropVideo(old.dir); }
     $('videoName').textContent = name;
     // A video with nothing else loaded brings its own sound as the track.
-    if (!state.tracks.length) addFiles([path]);
-    if (sc.mode === 'single') sc.look = 'video';
+    if (!state.tracks.length && !inProject) addFiles([path]);
+    if (sc.mode === 'single' && !inProject) sc.look = 'video';
     renderLooks();
   } catch (e) {
     $('videoName').textContent = `Could not read ${name}`;
@@ -839,9 +1071,21 @@ async function addImages(files) {
     const w = Math.round(full.width * k), h = Math.round(full.height * k);
     const bitmap = await createImageBitmap(full, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' });
     full.close();
-    state.scene.images.push({ bitmap, w, h, id: Date.now() + Math.random(), name: r.name });
+    state.scene.images.push({ bitmap, w, h, id: Date.now() + Math.random(), name: r.name, path: r.path });
   }
   renderParams();
+}
+
+// The picture for the Portrait pen.
+async function setImage(r) {
+  const bmp = await createImageBitmap(new Blob([r.bytes]));
+  const k = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+  const c = new OffscreenCanvas(w, h), x = c.getContext('2d');
+  x.drawImage(bmp, 0, 0, w, h);
+  bmp.close();
+  state.scene.image = { w, h, data: x.getImageData(0, 0, w, h).data, id: Date.now(), name: r.name, path: r.path };
+  $('imageName').textContent = r.name;
 }
 
 async function chooseVideo() {
@@ -1072,6 +1316,7 @@ function bindControls() {
   $('autoPick').onchange = (e) => { state.autoCell = e.target.value; renderParams(); };
   $('title').oninput = (e) => { state.scene.title = e.target.value; };
   $('chrome').onchange = (e) => { state.scene.chrome = e.target.checked; };
+  $('readouts').onchange = (e) => { state.scene.readouts = e.target.checked; };
   $('labels').onchange = (e) => { state.scene.labels = e.target.checked; };
   $('overlay').onchange = (e) => {
     state.scene.transparent = e.target.checked;
@@ -1099,13 +1344,7 @@ function bindControls() {
   $('pickImage').onclick = async () => {
     const r = await window.sp.pickImage();
     if (!r) return;
-    const bmp = await createImageBitmap(new Blob([r.bytes]));
-    const k = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
-    const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
-    const c = new OffscreenCanvas(w, h), x = c.getContext('2d');
-    x.drawImage(bmp, 0, 0, w, h);
-    state.scene.image = { w, h, data: x.getImageData(0, 0, w, h).data, id: Date.now() };
-    $('imageName').textContent = r.name;
+    await setImage(r);
     if (state.scene.mode === 'single') { state.scene.look = 'portrait'; renderLooks(); }
   };
 
@@ -1129,6 +1368,13 @@ function bindControls() {
   for (const event of ['click', 'change', 'pointerup', 'keyup']) addEventListener(event, noteChange, true);
 
   addEventListener('keydown', (e) => {
+    if (e.ctrlKey && (e.code === 'KeyS' || e.code === 'KeyO')) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (e.code === 'KeyO') openProject();
+      else saveProject({ copy: e.shiftKey });
+      return;
+    }
     if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
     if (e.ctrlKey && (e.code === 'KeyZ' || e.code === 'KeyY')) {
       e.preventDefault();
@@ -1167,6 +1413,8 @@ function bindControls() {
     const files = [...e.dataTransfer.files];
     const audioFiles = files.filter((f) => /\.(mp3|wav|aiff?|flac|m4a|ogg|opus|aac)$/i.test(f.name));
     const videoFile = files.find((f) => /\.(mp4|mov|m4v|mkv|webm|avi)$/i.test(f.name));
+    const projectFile = files.find((f) => /\.oscillo$/i.test(f.name));
+    if (projectFile) { openProject(window.sp.pathOf(projectFile)); return; }
     addFiles(audioFiles.map((f) => window.sp.pathOf(f)));
     if (videoFile) setVideo(window.sp.pathOf(videoFile));
   });
@@ -1249,12 +1497,13 @@ async function stillExport(kind, forceOut) {
 }
 
 bindControls();
+bindProjects();
 renderLooks();
 renderStudio();
 syncTransport();
 requestAnimationFrame(frame);
 
 if (new URLSearchParams(location.search).has('smoke')) {
-  window.app = { state, stage, audio, free, fitCanvas, paletteFromBytes, setPictureColours, noteChange, replaceSelected, renderLooks, addImages, renderParams, copyShare, loadShare, exportSize: () => sizeFor(segValue('xFormat'), segValue('xRes')), renderFree, setTempo, setVideo, loadDemo, addFiles, seek, play, pause, doExportVideo, stillExport, selectTrack, renderLooks, renderStudio, FORMATS, FR };
+  window.app = { saveProject, openProject, newProject, findTrack, projectChanged, state, stage, audio, free, fitCanvas, paletteFromBytes, setPictureColours, noteChange, replaceSelected, renderLooks, addImages, renderParams, copyShare, loadShare, exportSize: () => sizeFor(segValue('xFormat'), segValue('xRes')), renderFree, setTempo, setVideo, loadDemo, addFiles, seek, play, pause, doExportVideo, stillExport, selectTrack, renderLooks, renderStudio, FORMATS, FR };
   import('./smoke.js');
 }
